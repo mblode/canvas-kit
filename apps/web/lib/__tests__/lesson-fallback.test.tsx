@@ -6,10 +6,11 @@ import { markdownToReact } from "@/lib/markdown-to-react";
 import { readLessonMarkdown, stripCodeBlocks } from "@/lib/mdx-to-markdown";
 
 /*
- * The crawlable fallback is the only version of a lesson a crawler ever sees,
- * because the visible lesson is a client-rendered canvas. It broke three
- * separate ways at once and every one of them was silent, so this walks all 65
- * lessons through the real pipeline and asserts on the rendered HTML.
+ * The Markdown version of a lesson, which `/llms.txt` and the Markdown routes
+ * serve. It was also the lesson page's hidden fallback until the page started
+ * serving the MDX itself. It broke three separate ways at once and every one of
+ * them was silent, so this walks all 65 lessons through the real pipeline and
+ * asserts on the rendered HTML.
  *
  * What each case caught, so nobody deletes one as redundant:
  *
@@ -23,11 +24,6 @@ import { readLessonMarkdown, stripCodeBlocks } from "@/lib/mdx-to-markdown";
  * - Debris: `trackJsxNesting` read a fragment close, `</>`, as a self-closing
  *   tag, because it contains the substring `/>`. The skip ended early and left
  *   the element's trailing brace in the prose on 13 lessons.
- *
- * This runs the pipeline rather than fetching URLs, so it gates a commit
- * instead of a deploy. It cannot see the page component itself: if
- * `app/[module]/[lesson]/page.tsx` stopped calling `markdownToReact` the output
- * would regress and these would still pass. Check the served HTML for that.
  */
 const lessons = modules.flatMap((mod) =>
   mod.lessons.map((lesson) => ({

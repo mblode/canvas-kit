@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon } from "blode-icons-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useState } from "react";
 import type * as React from "react";
 
@@ -54,19 +54,20 @@ const DepthCollapsible = ({
           )}
         />
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="overflow-hidden border-t border-border"
-          >
-            <div className="px-4 py-3 text-sm">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Stays mounted while closed, so the text is in the server HTML. */}
+      <motion.div
+        animate={
+          open ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }
+        }
+        className="overflow-hidden"
+        inert={!open}
+        initial={false}
+        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <div className="border-t border-border px-4 py-3 text-sm">
+          {children}
+        </div>
+      </motion.div>
     </div>
   );
 };

@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Canvas } from "@/components/canvas-kit/canvas";
 import { FolderCard } from "@/components/canvas-kit/folder-card";
@@ -28,6 +29,8 @@ const MODULE_POSITIONS: Record<ModuleSlug, { x: number; y: number }> = {
 const EASING = [0.22, 1, 0.36, 1] as const;
 
 interface CanvasPageProps {
+  /** The initial lesson, rendered on the server so it paints before the canvas. */
+  children?: React.ReactNode;
   initialLesson?: {
     lessonSlug: string;
     moduleSlug: string;
@@ -78,9 +81,15 @@ const CanvasEntrance = ({
   );
 };
 
-export const CanvasPage = ({ initialLesson }: CanvasPageProps) => {
+export const CanvasPage = ({ children, initialLesson }: CanvasPageProps) => {
+  // The canvas needs the browser. On a lesson page the open lesson covers it, so
+  // it waits until the lesson closes and never holds up reading.
   const [mounted, setMounted] = useState(false);
-  useLayoutEffect(() => setMounted(true), []);
+  useLayoutEffect(() => {
+    if (!initialLesson) {
+      setMounted(true);
+    }
+  }, [initialLesson]);
 
   const initialOverlay = getInitialOverlay(initialLesson);
   const { camera, peekedFolder, restored, setCameraState, setPeekedFolder } =
@@ -117,7 +126,11 @@ export const CanvasPage = ({ initialLesson }: CanvasPageProps) => {
   };
 
   const handleBeforeClose = (moduleSlug: string) => {
-    setPeekedFolder(moduleSlug);
+    // The overlay scales back into the lesson's card, so the card has to exist.
+    flushSync(() => {
+      setMounted(true);
+      setPeekedFolder(moduleSlug);
+    });
   };
 
   const handleCloseOverlay = () => {
@@ -142,16 +155,14 @@ export const CanvasPage = ({ initialLesson }: CanvasPageProps) => {
   useEffect(() => {
     const onPopState = () => {
       openedFromCanvasRef.current = false;
+      setMounted(true);
       setOverlayState(null);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  if (!mounted) {
-    return <div className="h-dvh bg-canvas-bg" />;
-  }
-
+  const skipCanvasEntrance = restored || !!initialLesson;
   const dimmed = peekedFolder !== null;
   const fadeStyle = (active: boolean): React.CSSProperties => ({
     opacity: dimmed && !active ? 0.12 : 1,
@@ -160,73 +171,79 @@ export const CanvasPage = ({ initialLesson }: CanvasPageProps) => {
 
   return (
     <div className="h-dvh bg-canvas-bg">
-      <Canvas
-        initialX={camera.x}
-        initialY={camera.y}
-        initialScale={camera.scale}
-        onCameraSettle={setCameraState}
-        onSelect={handleSelect}
-      >
-        <div style={fadeStyle(false)}>
-          <CanvasEntrance delay={0} skipAnimation={restored}>
-            <HeroCard x={680} y={-340} selected={selectedCards.has("hero")} />
-          </CanvasEntrance>
-        </div>
+      {mounted ? (
+        <Canvas
+          initialX={camera.x}
+          initialY={camera.y}
+          initialScale={camera.scale}
+          onCameraSettle={setCameraState}
+          onSelect={handleSelect}
+        >
+          <div style={fadeStyle(false)}>
+            <CanvasEntrance delay={0} skipAnimation={skipCanvasEntrance}>
+              <HeroCard x={680} y={-340} selected={selectedCards.has("hero")} />
+            </CanvasEntrance>
+          </div>
 
-        {modules.map((mod, i) => {
-          const pos = MODULE_POSITIONS[mod.slug];
-          if (!pos) {
-            return null;
-          }
-          const isActive = peekedFolder === mod.slug;
-          return (
-            <div key={mod.slug} style={fadeStyle(isActive)}>
-              <CanvasEntrance delay={0.1 + i * 0.05} skipAnimation={restored}>
-                <FolderCard
-                  folderId={mod.slug}
-                  initialPeeked={isActive}
-                  items={mod.lessons.map((lesson) => ({
-                    completed: completed.has(lesson.slug),
-                    id: lesson.slug,
-                    title: lesson.title,
-                  }))}
-                  onOpenItem={(s) =>
-                    handleOpenLesson({
-                      lessonSlug: s.itemId,
-                      moduleSlug: s.folderId,
-                      sourceRect: s.sourceRect,
-                      title: s.title,
-                    })
-                  }
-                  onPeekChange={(peeked) =>
-                    setPeekedFolder(peeked ? mod.slug : null)
-                  }
-                  openItemId={
-                    currentOpenLesson?.moduleSlug === mod.slug
-                      ? currentOpenLesson.lessonSlug
-                      : undefined
-                  }
-                  renderPreview={(item, ctx) => (
-                    <DocumentPreview
-                      height={ctx.height}
-                      lessonSlug={item.id}
-                      moduleSlug={mod.slug}
-                      title={item.title}
-                    />
-                  )}
-                  selected={selectedCards.has(mod.slug)}
-                  title={mod.title}
-                  x={pos.x}
-                  y={pos.y}
-                />
-              </CanvasEntrance>
-            </div>
-          );
-        })}
-      </Canvas>
+          {modules.map((mod, i) => {
+            const pos = MODULE_POSITIONS[mod.slug];
+            if (!pos) {
+              return null;
+            }
+            const isActive = peekedFolder === mod.slug;
+            return (
+              <div key={mod.slug} style={fadeStyle(isActive)}>
+                <CanvasEntrance
+                  delay={0.1 + i * 0.05}
+                  skipAnimation={skipCanvasEntrance}
+                >
+                  <FolderCard
+                    folderId={mod.slug}
+                    initialPeeked={isActive}
+                    items={mod.lessons.map((lesson) => ({
+                      completed: completed.has(lesson.slug),
+                      id: lesson.slug,
+                      title: lesson.title,
+                    }))}
+                    onOpenItem={(s) =>
+                      handleOpenLesson({
+                        lessonSlug: s.itemId,
+                        moduleSlug: s.folderId,
+                        sourceRect: s.sourceRect,
+                        title: s.title,
+                      })
+                    }
+                    onPeekChange={(peeked) =>
+                      setPeekedFolder(peeked ? mod.slug : null)
+                    }
+                    openItemId={
+                      currentOpenLesson?.moduleSlug === mod.slug
+                        ? currentOpenLesson.lessonSlug
+                        : undefined
+                    }
+                    renderPreview={(item, ctx) => (
+                      <DocumentPreview
+                        height={ctx.height}
+                        lessonSlug={item.id}
+                        moduleSlug={mod.slug}
+                        title={item.title}
+                      />
+                    )}
+                    selected={selectedCards.has(mod.slug)}
+                    title={mod.title}
+                    x={pos.x}
+                    y={pos.y}
+                  />
+                </CanvasEntrance>
+              </div>
+            );
+          })}
+        </Canvas>
+      ) : null}
 
       <DocumentOverlay
         state={overlayState}
+        initialContent={children}
         skipEntrance={!!initialLesson}
         onBeforeClose={handleBeforeClose}
         onClose={handleCloseOverlay}

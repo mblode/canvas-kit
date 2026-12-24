@@ -19,6 +19,8 @@ type OverlayState = {
 interface DocumentOverlayProps {
   state: OverlayState;
   skipEntrance?: boolean;
+  /** Server-rendered content of the lesson the page was opened on. */
+  initialContent?: React.ReactNode;
   onBeforeClose?: (moduleSlug: string) => void;
   onClose: () => void;
   onExitComplete?: () => void;
@@ -67,6 +69,7 @@ const syncCurrentLesson = (
 export const DocumentOverlay = ({
   state,
   skipEntrance,
+  initialContent,
   onBeforeClose,
   onClose,
   onExitComplete,
@@ -82,13 +85,16 @@ export const DocumentOverlay = ({
       : null
   );
   const prevStateRef = useRef<OverlayState>(state);
+  const [initialSlug] = useState(state?.lessonSlug);
   const { markComplete } = useProgress();
 
   syncCurrentLesson(state, prevStateRef, setCurrentLesson);
 
+  const showInitial =
+    !!initialContent && currentLesson?.lessonSlug === initialSlug;
   const Content = useMdxContent(
-    currentLesson?.moduleSlug,
-    currentLesson?.lessonSlug
+    showInitial ? undefined : currentLesson?.moduleSlug,
+    showInitial ? undefined : currentLesson?.lessonSlug
   );
   const { prevLesson, nextLesson } = getLessonNav(
     currentLesson?.moduleSlug,
@@ -160,6 +166,7 @@ export const DocumentOverlay = ({
   return (
     <Overlay
       footer={footer}
+      inline
       onBeforeClose={handleBeforeClose}
       onClose={onClose}
       onExitComplete={onExitComplete}
@@ -169,7 +176,7 @@ export const DocumentOverlay = ({
       sourceRect={state?.sourceRect}
       title={currentLesson?.title}
     >
-      {Content ? <Content /> : null}
+      {showInitial ? initialContent : Content && <Content />}
     </Overlay>
   );
 };

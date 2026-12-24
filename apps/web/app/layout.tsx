@@ -1,5 +1,5 @@
-import { Agentation } from "agentation";
 import type { Metadata, Viewport } from "next";
+import dynamic from "next/dynamic";
 import { Geist_Mono, Inter } from "next/font/google";
 
 import { SiteFooter } from "@/components/docs/site-footer";
@@ -62,6 +62,15 @@ export const viewport: Viewport = {
   width: "device-width",
 };
 
+// A static import would send this development tool to every visitor.
+const Agentation =
+  process.env.NODE_ENV === "development"
+    ? dynamic(async () => {
+        const mod = await import("agentation");
+        return mod.Agentation;
+      })
+    : null;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -86,7 +95,7 @@ export default function RootLayout({
         */}
         {children}
         <SiteFooter />
-        {process.env.NODE_ENV === "development" && <Agentation />}
+        {Agentation ? <Agentation /> : null}
       </body>
     </html>
   );

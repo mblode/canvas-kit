@@ -115,6 +115,13 @@ Pair it with [`folder-card`](/docs/folder-card) / [`document-card`](/docs/docume
       description: "Skip the entrance animation (e.g. for a direct link).",
     },
     {
+      name: "inline",
+      type: "boolean",
+      default: "false",
+      description:
+        "Render in place instead of in a portal, so a document that starts open is in the server HTML. No ancestor may have a transform or a filter.",
+    },
+    {
       name: "onBeforeClose",
       type: "() => void",
       description: "Fired right before the close animation starts.",
