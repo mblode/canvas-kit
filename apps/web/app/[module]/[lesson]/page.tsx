@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 
 import { CanvasPage } from "@/components/canvas/canvas-page";
+import { LessonContent } from "@/components/canvas/lesson-content";
 import { JsonLd } from "@/components/json-ld";
 import {
   getAdjacentLessons,
@@ -18,8 +18,6 @@ import {
   HOST_URL,
   SITE_NAME,
 } from "@/lib/constants";
-import { markdownToReact } from "@/lib/markdown-to-react";
-import { readLessonMarkdown, stripCodeBlocks } from "@/lib/mdx-to-markdown";
 import { pageMetadata } from "@/lib/metadata";
 
 export const generateStaticParams = () => getAllLessonSlugs();
@@ -45,13 +43,13 @@ export const generateMetadata = async ({
   });
 };
 
-// A lesson is nothing but its slugs, so the whole body reads the promise behind
-// a boundary and the canvas backdrop around it prerenders as the App Shell.
-const Lesson = async ({
+// No Suspense around the body. React sends a boundary this large as hidden HTML
+// that a script reveals, so the lesson would paint after the first paint.
+export default async function LessonPage({
   params,
 }: {
   params: Promise<{ module: string; lesson: string }>;
-}) => {
+}) {
   const { module, lesson } = await params;
   const data = getLesson(module, lesson);
   const mod = getModule(module);
@@ -60,8 +58,6 @@ const Lesson = async ({
     notFound();
   }
 
-  const markdown = readLessonMarkdown(module, lesson);
-  const body = markdown && stripCodeBlocks(markdown);
   const { prev, next } = getAdjacentLessons(module, lesson);
   const prevLesson = prev && getLesson(prev.module, prev.lesson);
   const nextLesson = next && getLesson(next.module, next.lesson);
@@ -119,7 +115,6 @@ const Lesson = async ({
         </nav>
         <h1>{data.title}</h1>
         <p>{data.description}</p>
-        {body ? <div>{markdownToReact(body)}</div> : null}
         <nav aria-label="Lesson navigation">
           {prev && prevLesson ? (
             <Link href={`/${prev.module}/${prev.lesson}`}>
@@ -134,19 +129,9 @@ const Lesson = async ({
         </nav>
       </article>
 
-      <CanvasPage initialLesson={{ lessonSlug: lesson, moduleSlug: module }} />
+      <CanvasPage initialLesson={{ lessonSlug: lesson, moduleSlug: module }}>
+        <LessonContent lessonSlug={lesson} moduleSlug={module} />
+      </CanvasPage>
     </>
-  );
-};
-
-export default function LessonPage({
-  params,
-}: {
-  params: Promise<{ module: string; lesson: string }>;
-}) {
-  return (
-    <Suspense fallback={<div className="min-h-dvh bg-canvas-bg" />}>
-      <Lesson params={params} />
-    </Suspense>
   );
 }

@@ -23,6 +23,11 @@ interface DocumentOverlayProps {
   children: React.ReactNode;
   /** Skip the entrance animation (e.g. for a direct link). */
   skipEntrance?: boolean;
+  /**
+   * Render in place instead of in a portal, so a document that starts open is
+   * in the server HTML. No ancestor may have a transform or a filter.
+   */
+  inline?: boolean;
   /** Fired right before the close animation starts (and rect is measured). */
   onBeforeClose?: () => void;
   /** Fired after the close animation completes. */
@@ -41,6 +46,7 @@ const BACK_BUTTON_DURATION = 0.3;
 const CARD_BORDER_RADIUS = 12;
 const CONTENT_WIDTH = 640;
 const PREVIEW_SCALE = 200 / CONTENT_WIDTH;
+const OPEN_TRANSFORM = { scale: 1, x: 0, y: 0 };
 
 interface CardTransform {
   scale: number;
@@ -57,23 +63,16 @@ const getGeometry = (sourceRect: DOMRect | null) => {
     ? sourceRect.width / contentWidth
     : PREVIEW_SCALE;
   const closedTransform: CardTransform | null = sourceRect
-    ? { scale: cardScale, x: sourceRect.left, y: sourceRect.top }
+    ? { scale: cardScale, x: sourceRect.left - centerX, y: sourceRect.top }
     : null;
-  return {
-    centeredTransform: { scale: 1, x: centerX, y: 0 },
-    closedTransform,
-    contentWidth,
-    hasSourceAnimation,
-    openTransform: { scale: 1, x: centerX, y: 0 },
-  };
+  return { closedTransform, hasSourceAnimation };
 };
 
 const getDialogInitial = (
   skip: boolean,
   hasSourceAnimation: boolean,
   closedTransform: CardTransform | null,
-  scaledRadius: number,
-  centeredTransform: CardTransform
+  scaledRadius: number
 ) => {
   if (skip) {
     return false as const;
@@ -81,7 +80,7 @@ const getDialogInitial = (
   if (hasSourceAnimation && closedTransform) {
     return { ...closedTransform, borderRadius: scaledRadius };
   }
-  return { opacity: 0, ...centeredTransform };
+  return { opacity: 0, ...OPEN_TRANSFORM };
 };
 
 const getScaledValues = (
@@ -99,13 +98,12 @@ const getScaledValues = (
 
 const getExitTransform = (
   closedTransform: CardTransform | null,
-  scaledRadius: number,
-  centeredTransform: CardTransform
+  scaledRadius: number
 ) => {
   if (closedTransform) {
     return { ...closedTransform, borderRadius: scaledRadius };
   }
-  return { opacity: 0, ...centeredTransform };
+  return { opacity: 0, ...OPEN_TRANSFORM };
 };
 
 const findCardRect = (id: string): DOMRect | null => {
@@ -231,6 +229,7 @@ export const DocumentOverlay = ({
   footer,
   children,
   skipEntrance,
+  inline,
   onBeforeClose,
   onClose,
   onExitComplete,
@@ -305,13 +304,9 @@ export const DocumentOverlay = ({
     scrollRef.current?.scrollTo(0, 0);
   }, [title]);
 
-  const {
-    hasSourceAnimation,
-    closedTransform,
-    openTransform,
-    centeredTransform,
-    contentWidth,
-  } = getGeometry(sourceRectRef.current);
+  const { hasSourceAnimation, closedTransform } = getGeometry(
+    sourceRectRef.current
+  );
 
   const isOpen = visible || isClosing;
   const reading = visible && !isAnimating && !isClosing;
@@ -342,16 +337,12 @@ export const DocumentOverlay = ({
     closedTransform,
     sourceRectRef.current
   );
-  const exitTransform = getExitTransform(
-    closedTransform,
-    scaledRadius,
-    centeredTransform
-  );
+  const exitTransform = getExitTransform(closedTransform, scaledRadius);
   const skip = skipRef.current;
 
   const dialogAnimate = isClosing
     ? exitTransform
-    : { borderRadius: 0, opacity: 1, ...openTransform };
+    : { borderRadius: 0, opacity: 1, ...OPEN_TRANSFORM };
 
   let dialogDuration = 0;
   if (isClosing) {
@@ -372,7 +363,7 @@ export const DocumentOverlay = ({
     return null;
   }
 
-  return createPortal(
+  const overlay = (
     <>
       <motion.div
         animate={{ opacity: mp.backdropOpacity }}
@@ -409,22 +400,22 @@ export const DocumentOverlay = ({
           animate={dialogAnimate}
           aria-label={title ?? ""}
           aria-modal="true"
-          className="absolute top-0 left-0 z-10 m-0 overflow-hidden border-0 bg-background p-0 text-inherit"
+          className="absolute top-0 z-10 m-0 overflow-hidden border-0 bg-background p-0 text-inherit"
           data-overlay
           initial={getDialogInitial(
             skip,
             hasSourceAnimation,
             closedTransform,
-            scaledRadius,
-            centeredTransform
+            scaledRadius
           )}
           onAnimationComplete={handleAnimationComplete}
           open
           style={{
             height: mp.dialogHeight,
+            left: `max(0px, calc(50vw - ${CONTENT_WIDTH / 2}px))`,
             minHeight: mp.dialogMinHeight,
             transformOrigin: "0 0",
-            width: contentWidth,
+            width: `min(${CONTENT_WIDTH}px, 100vw)`,
           }}
           transition={{
             duration: dialogDuration,
@@ -436,7 +427,8 @@ export const DocumentOverlay = ({
           </OverlayBody>
         </motion.dialog>
       </div>
-    </>,
-    document.body
+    </>
   );
+
+  return inline ? overlay : createPortal(overlay, document.body);
 };
